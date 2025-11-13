@@ -1,0 +1,852 @@
+<!DOCTYPE TILE_CODE>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Calendário Interativo</title>
+    <!-- Carrega o Tailwind CSS para estilização rápida e responsiva -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* Estilos personalizados */
+        body { font-family: 'Inter', sans-serif; background-color: #f4f7f9; }
+        .month-container {
+            border: 1px solid #e5e7eb;
+            background-color: #ffffff;
+            border-radius: 0.75rem; /* rounded-xl */
+            padding: 1rem; /* p-4 */
+            box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06); /* shadow-sm */
+        }
+        .calendar-day {
+            /* Ajustado para grade de 7 colunas, mantendo a proporção */
+            aspect-ratio: 1 / 1.1; 
+            cursor: pointer;
+            transition: transform 0.1s ease, background-color 0.1s ease;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 4px;
+        }
+        .calendar-day:hover:not(.day-placeholder) {
+            transform: scale(1.05);
+            background-color: #eef2ff; /* indigo-50 */
+        }
+        .day-placeholder { cursor: default; background-color: #f9fafb; }
+        .event-dot { width: 5px; height: 5px; }
+        /* Garante que o modal cubra tudo */
+        .modal-overlay { z-index: 50; }
+        .modal-content { z-index: 51; }
+        
+        /* Estilo para a visão mensal */
+        .monthly-grid-day {
+            min-height: 100px;
+            cursor: pointer;
+            transition: transform 0.1s ease, box-shadow 0.1s ease;
+            padding: 8px;
+            border: 1px solid #f3f4f6;
+            background-color: #ffffff;
+            border-radius: 0.5rem;
+            text-align: left;
+        }
+        .monthly-grid-day:hover:not(.day-placeholder) {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        /* Ajuste do ponto de evento na visualização mensal */
+        .monthly-grid-day .event-dot {
+            position: static;
+            display: inline-block;
+            margin-right: 4px;
+            vertical-align: middle;
+            flex-shrink: 0; /* Impede que o ponto encolha */
+        }
+        /* Cor de fim de semana/destaque simples (Pink-100 background, Pink-700 text) */
+        .weekend-day {
+            background-color: #fce7f3 !important; /* Rosa claro (pink-100) */
+            color: #9d174d !important; /* Rosa escuro (pink-700) */
+        }
+
+        /* Estilo para mostrar o ID do Calendário */
+        #calendar-id-display {
+            font-size: 0.75rem;
+            color: #6b7280;
+            margin-top: -1rem;
+            margin-bottom: 1rem;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+<!-- Estrutura Principal do Calendário -->
+<div class="min-h-screen p-4 sm:p-8 flex items-start justify-center">
+    <div class="bg-white rounded-xl shadow-2xl w-full max-w-7xl p-6 sm:p-10">
+
+        <!-- TÍTULO PRINCIPAL FIXO -->
+        <h1 class="text-4xl font-extrabold text-gray-800 mb-6 sm:mb-8 text-center">
+            Calendário
+        </h1>
+
+        <!-- DISPLAY DO ID DO CALENDÁRIO (ADICIONADO) -->
+        <p id="calendar-id-display" class="text-xs text-gray-500 mb-6 text-center">
+            ID do Calendário: <span id="current-calendar-id" class="font-bold text-indigo-600"></span>
+        </p>
+
+        <!-- Cabeçalho de Navegação e Botões de Visualização -->
+        <div class="flex flex-col xl:flex-row justify-between items-center mb-8 pb-4 border-b">
+            
+            <!-- Título da Visualização e Navegação Principal -->
+            <div class="flex items-center mb-4 xl:mb-0 space-x-2">
+                <!-- Setas e Título que mudam conforme a visualização (Ano ou Mês/Ano) -->
+                <button id="nav-prev" onclick="navigate(-1)" class="p-3 text-gray-600 hover:bg-gray-100 rounded-full transition">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 sm:h-8 sm:w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" /></svg>
+                </button>
+                <h2 id="view-title" class="text-2xl sm:text-3xl font-extrabold text-indigo-700 mx-2 text-center whitespace-nowrap"></h2>
+                <button id="nav-next" onclick="navigate(1)" class="p-3 text-gray-600 hover:bg-gray-100 rounded-full transition">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 sm:h-8 sm:w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
+                </button>
+            </div>
+
+            <!-- Controles Adicionais (Hoje e Toggle de Visualização) -->
+            <div class="flex flex-col sm:flex-row items-center space-y-3 sm:space-y-0 sm:space-x-4 w-full xl:w-auto">
+                <button onclick="goToToday()" class="bg-gray-200 text-gray-800 py-2 px-4 rounded-lg hover:bg-gray-300 transition font-medium shadow-md w-full sm:w-auto">
+                    Hoje
+                </button>
+                
+                <!-- Toggle de Visualização -->
+                <div class="inline-flex rounded-lg bg-gray-100 p-1 shadow-inner flex-wrap justify-center w-full">
+                    <button onclick="toggleView('monthly')" id="toggle-monthly" class="py-2 px-2 sm:px-4 text-sm font-medium transition duration-150 rounded-lg flex-1">Mensal</button>
+                    <!-- BOTÃO BIMESTRAL ADICIONADO -->
+                    <button onclick="toggleView('bimonthly')" id="toggle-bimonthly" class="py-2 px-2 sm:px-4 text-sm font-medium transition duration-150 rounded-lg flex-1">Bimestral</button>
+                    <button onclick="toggleView('quarterly')" id="toggle-quarterly" class="py-2 px-2 sm:px-4 text-sm font-medium transition duration-150 rounded-lg flex-1">Trimestral</button>
+                    <button onclick="toggleView('half-yearly')" id="toggle-half-yearly" class="py-2 px-2 sm:px-4 text-sm font-medium transition duration-150 rounded-lg flex-1">Semestral</button>
+                    <button onclick="toggleView('annual')" id="toggle-annual" class="py-2 px-2 sm:px-4 text-sm font-medium transition duration-150 rounded-lg flex-1">Anual</button>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Contêineres de Visualização -->
+        
+        <!-- 1. Visualização Mensal (Grade de 7x6 Dias) -->
+        <div id="monthly-view-container" class="hidden">
+            <!-- Dias da Semana -->
+            <div class="grid grid-cols-7 text-center font-bold text-sm sm:text-base text-gray-500 mb-2">
+                <div class="p-2">Dom</div>
+                <div class="p-2">Seg</div>
+                <div class="p-2">Ter</div>
+                <div class="p-2">Qua</div>
+                <div class="p-2">Qui</div>
+                <div class="p-2">Sex</div>
+                <div class="p-2">Sáb</div>
+            </div>
+            
+            <!-- Grade de Dias do Mês -->
+            <div id="calendar-grid-monthly" class="grid grid-cols-7 gap-1 sm:gap-2">
+                <!-- Dias serão inseridos aqui pelo JavaScript -->
+            </div>
+        </div>
+
+        <!-- 1.5. Visualização Bimestral (Grade de 2 Meses) - ADICIONADO -->
+        <div id="calendar-grid-bimonthly" class="hidden grid grid-cols-1 md:grid-cols-2 gap-6">
+            <!-- Os 2 meses serão inseridos aqui pelo JavaScript -->
+        </div>
+
+        <!-- 2. Visualização Trimestral (Grade de 3 Meses) -->
+        <div id="calendar-grid-quarterly" class="hidden grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <!-- Os 3 meses serão inseridos aqui pelo JavaScript -->
+        </div>
+        
+        <!-- 3. Visualização Semestral (Grade de 6 Meses) -->
+        <div id="calendar-grid-half-yearly" class="hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 gap-6">
+            <!-- Os 6 meses serão inseridos aqui pelo JavaScript -->
+        </div>
+
+        <!-- 4. Visualização Anual (Grade de 12 Meses) -->
+        <div id="calendar-grid-annual" class="hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+            <!-- Os 12 meses serão inseridos aqui pelo JavaScript -->
+        </div>
+
+    </div>
+</div>
+
+<!-- Modal para Adicionar/Editar Evento -->
+<div id="event-modal" class="modal-overlay hidden fixed inset-0 bg-gray-900 bg-opacity-75 flex items-center justify-center p-4" onclick="closeModal(event)">
+    <div class="modal-content bg-white rounded-xl shadow-2xl w-full max-w-md p-6 transform transition-all duration-300 scale-100" onclick="event.stopPropagation()">
+        <h3 class="text-xl font-bold mb-4" id="modal-title">Adicionar Evento</h3>
+
+        <p class="text-sm text-gray-600 mb-4">Data: <span id="modal-date" class="font-semibold text-indigo-600"></span></p>
+
+        <label for="event-title-input" class="block text-sm font-medium text-gray-700">Título/Nota do Evento</label>
+        <input type="text" id="event-title-input" class="mt-1 block w-full border border-gray-300 rounded-lg shadow-sm p-3 focus:ring-indigo-500 focus:border-indigo-500 mb-4" placeholder="Ex: Reunião de Equipe ou Lembrete" maxlength="100">
+
+        <div class="flex justify-end space-x-3">
+            <button onclick="closeModal()" class="py-2 px-4 bg-gray-200 text-gray-800 rounded-lg hover:bg-gray-300 transition font-medium">
+                Cancelar
+            </button>
+            <button onclick="saveEvent()" class="py-2 px-4 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition font-medium shadow-md">
+                Salvar Evento
+            </button>
+            <button id="delete-event-button" onclick="deleteEvent()" class="py-2 px-4 bg-red-500 text-white rounded-lg hover:bg-red-600 transition font-medium hidden">
+                Excluir
+            </button>
+        </div>
+        <p id="error-message" class="text-red-500 text-sm mt-3 hidden">O título não pode estar vazio. Use o botão "Excluir" para remover um evento existente.</p>
+    </div>
+</div>
+
+<script>
+    // =================================================================
+    // PASSO 1: DEFINE O ID ÚNICO DO CALENDÁRIO
+    // =================================================================
+    /**
+     * ATENÇÃO: Para criar uma cópia independente deste calendário,
+     * BASTA ALTERAR o valor desta variável para um novo nome, por exemplo:
+     * const CALENDAR_ID = 'Agenda_Pessoal_2025';
+     * const CALENDAR_ID = 'Agenda_Projeto_A';
+     *
+     * O ID padrão é 'Agenda_Versao_7_Default'
+     */
+    const CALENDAR_ID = 'Agenda Guilherme Trzaskos';
+
+    // Variáveis de estado globais
+    let currentDate = new Date(); // Armazena a data atual para navegação (mês e ano)
+    let currentView = 'quarterly'; // ALTERADO: Inicia na visualização trimestral
+    // eventsData simula o banco de dados. A chave é 'AAAA-MM-DD'
+    let eventsData = {};
+    let selectedDateKey = null; // Chave da data que está sendo editada no modal (AAAA-MM-DD)
+
+    // Nomes dos meses em português
+    const monthNames = [
+        "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
+        "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"
+    ];
+    
+    // Nomes abreviados dos dias da semana
+    const dayNamesAbbr = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+    
+    // =================================================================
+    // PASSO 2: MODIFICA A API PARA USAR O CALENDAR_ID
+    // =================================================================
+    // Simulação da API para persistência (usando localStorage para simular o armazenamento)
+    const API = {
+        // Chave do localStorage agora inclui o ID Único
+        getStorageKey: () => `calendarEvents_${CALENDAR_ID}`, 
+
+        fetchEvents: async () => {
+            const storageKey = API.getStorageKey();
+            console.log(`[API] Buscando eventos com chave: ${storageKey}`);
+            return new Promise(resolve => {
+                setTimeout(() => {
+                    const storedData = localStorage.getItem(storageKey);
+                    if (storedData) {
+                         // Se há dados salvos, carrega
+                        eventsData = JSON.parse(storedData);
+                    } else {
+                        eventsData = {}; // Inicia vazio
+                    }
+                    resolve(eventsData);
+                }, 100); // Simula um pequeno delay da rede
+            });
+        },
+        saveEvent: async (dateKey, title) => {
+            const storageKey = API.getStorageKey();
+            console.log(`[API] Salvando evento na chave ${storageKey}: ${dateKey} - ${title} (Simulado)`);
+            return new Promise(resolve => {
+                setTimeout(() => {
+                    if (title) {
+                        eventsData[dateKey] = title;
+                    } else {
+                        delete eventsData[dateKey];
+                    }
+                    localStorage.setItem(storageKey, JSON.stringify(eventsData));
+                    resolve({ success: true, message: "Evento salvo com sucesso." });
+                }, 100);
+            });
+        }
+    };
+
+    /**
+     * Função utilitária para quebrar o texto a cada 'limit' caracteres,
+     * inserindo a tag <br> para forçar a quebra de linha (útil na visão mensal).
+     * @param {string} text - O texto do evento.
+     * @param {number} limit - O limite de caracteres por linha.
+     * @returns {string} O texto com tags <br> inseridas.
+     */
+    function wrapText(text, limit = 15) {
+        if (!text) return '';
+        let result = '';
+        for (let i = 0; i < text.length; i += limit) {
+            if (i > 0) {
+                result += '<br>';
+            }
+            result += text.substring(i, i + limit);
+        }
+        return result;
+    }
+
+    /**
+     * Retorna as classes CSS Tailwind para estilizar o evento com base no prefixo.
+     * @param {string} title - O título da nota/evento.
+     * @returns {{bg: string, text: string, style: string, dot: string}} Classes Tailwind.
+     */
+    function getEventClasses(title) {
+        if (!title) {
+            return { bg: 'bg-white', text: 'text-gray-900', style: '', dot: 'bg-gray-400' };
+        }
+        
+        // Usa substring(0, 6) para capturar prefixos como 'Férias' (6 caracteres)
+        const prefix = title.trim().substring(0, 6).toLowerCase();
+
+        if (prefix.startsWith('prev.')) {
+            // 1. "Prev." (Previsão): Cor preta, itálico, fundo transparente
+            return {
+                bg: 'bg-transparent border border-black/10',
+                text: 'text-black italic',
+                style: 'italic',
+                dot: 'bg-black' 
+            };
+        } else if (prefix.startsWith('ext.')) {
+            // 2. "Ext." (Extra): Cor verde, fundo verde claro 
+            return {
+                bg: 'bg-green-200/70',
+                text: 'text-green-800',
+                style: '',
+                dot: 'bg-green-600' 
+            };
+        } else if (prefix.startsWith('férias')) {
+            // 4. "Férias": Cor vermelha, fundo vermelho claro
+            return {
+                bg: 'bg-red-200/70',
+                text: 'text-red-800',
+                style: '',
+                dot: 'bg-red-600'
+            };
+        } else {
+            // 3. Outros (Default): Cor azul, fundo azul claro
+            return {
+                bg: 'bg-blue-100/70',
+                text: 'text-blue-700',
+                style: '',
+                dot: 'bg-blue-500' 
+            };
+        }
+    }
+
+    // Lista de feriados fixos brasileiros (mês-dia) e seus títulos
+    const FIXED_HOLIDAYS = {
+        '01-01': 'Confraternização Universal',
+        '04-21': 'Tiradentes',
+        '05-01': 'Dia do Trabalhador',
+        '08-20': 'Aniversário SBC', // Feriado Fixo Solicitado
+        '09-07': 'Independência do Brasil',
+        '10-12': 'Nossa Senhora Aparecida (padroeira do Brasil)',
+        '11-02': 'Finados',
+        '11-15': 'Proclamação da República',
+        '11-20': 'Consciência Negra',
+        '12-25': 'Natal',
+    };
+
+    /**
+     * Verifica se a data é um feriado fixo.
+     * @param {string} paddedMonth - Mês com zero à esquerda (ex: '01').
+     * @param {string} paddedDay - Dia com zero à esquerda (ex: '01').
+     * @returns {string | null} O título do feriado ou null se não for.
+     */
+    function getFixedHolidayTitle(paddedMonth, paddedDay) {
+        const key = `${paddedMonth}-${paddedDay}`;
+        return FIXED_HOLIDAYS[key] || null;
+    }
+    
+    /**
+     * Alterna a visualização entre 'monthly', 'bimonthly', 'quarterly', 'half-yearly' e 'annual'.
+     * @param {string} view - A nova visualização.
+     */
+    function toggleView(view) {
+        if (currentView !== view) {
+            currentView = view;
+            renderCalendar();
+        }
+    }
+
+    /**
+     * Navega o calendário (mês, bimestre, trimestre, semestre ou ano) e renderiza.
+     * @param {number} delta - -1 para anterior, 1 para próximo.
+     */
+    function navigate(delta) {
+        if (currentView === 'annual') {
+            currentDate.setFullYear(currentDate.getFullYear() + delta);
+        } else if (currentView === 'bimonthly') { // ADICIONADO
+            currentDate.setMonth(currentDate.getMonth() + delta * 2);
+        } else if (currentView === 'quarterly') {
+            currentDate.setMonth(currentDate.getMonth() + delta * 3);
+        } else if (currentView === 'half-yearly') {
+            currentDate.setMonth(currentDate.getMonth() + delta * 6);
+        } else { // monthly
+            currentDate.setMonth(currentDate.getMonth() + delta);
+        }
+        renderCalendar();
+    }
+
+    /**
+     * Volta para o mês ou ano atual e renderiza.
+     */
+    function goToToday() {
+        currentDate = new Date();
+        renderCalendar();
+    }
+
+    /**
+     * Atualiza os controles do cabeçalho (título e botões de navegação)
+     * com base na visualização atual.
+     */
+    function updateHeaderControls() {
+        const year = currentDate.getFullYear();
+        const month = currentDate.getMonth(); // 0-11
+        const viewTitle = document.getElementById('view-title');
+        
+        // Exibe o ID do Calendário
+        document.getElementById('current-calendar-id').textContent = CALENDAR_ID;
+
+        // Array com todos os botões de toggle para fácil iteração
+        const toggles = [
+            { id: 'toggle-monthly', view: 'monthly' },
+            { id: 'toggle-bimonthly', view: 'bimonthly' }, // ADICIONADO
+            { id: 'toggle-quarterly', view: 'quarterly' },
+            { id: 'toggle-half-yearly', view: 'half-yearly' },
+            { id: 'toggle-annual', view: 'annual' }
+        ];
+
+        toggles.forEach(toggle => {
+            const el = document.getElementById(toggle.id);
+            if (toggle.view === currentView) {
+                el.classList.add('bg-indigo-500', 'text-white', 'shadow-md');
+                el.classList.remove('hover:bg-gray-200');
+            } else {
+                el.classList.remove('bg-indigo-500', 'text-white', 'shadow-md');
+                el.classList.add('hover:bg-gray-200');
+            }
+        });
+
+
+        if (currentView === 'annual') {
+            viewTitle.textContent = year;
+        } else if (currentView === 'bimonthly') { // ADICIONADO
+            // 0=1º, 2=2º, 4=3º, 6=4º, 8=5º, 10=6º
+            const bimester = Math.floor(month / 2) + 1;
+            viewTitle.textContent = `${bimester}º Bimestre de ${year}`;
+        } else if (currentView === 'quarterly') {
+            // 0=1º, 3=2º, 6=3º, 9=4º
+            const quarter = Math.floor(month / 3) + 1;
+            viewTitle.textContent = `${quarter}º Trimestre de ${year}`;
+        } else if (currentView === 'half-yearly') {
+            // 0=1º, 6=2º
+            const semester = Math.floor(month / 6) + 1;
+            viewTitle.textContent = `${semester}º Semestre de ${year}`;
+        } else { // monthly
+            viewTitle.textContent = `${monthNames[month]} de ${year}`;
+        }
+    }
+
+    /**
+     * Abre o modal de edição de evento para uma data específica. (Mantido da versão anterior)
+     */
+    function openModal(day, month, year) {
+        const paddedMonth = String(month + 1).padStart(2, '0');
+        const paddedDay = String(day).padStart(2, '0');
+
+        selectedDateKey = `${year}-${paddedMonth}-${paddedDay}`;
+        const existingEvent = eventsData[selectedDateKey] || '';
+        const fixedHolidayTitle = getFixedHolidayTitle(paddedMonth, paddedDay);
+
+        // Se for um feriado fixo, impede a edição
+        if (fixedHolidayTitle) {
+             document.getElementById('modal-title').textContent = 'Feriado Fixo';
+             document.getElementById('event-title-input').value = `${fixedHolidayTitle} (Feriado Fixo)`;
+             document.getElementById('event-title-input').disabled = true;
+             document.querySelector('.modal-content button[onclick="saveEvent()"]').classList.add('hidden');
+             document.getElementById('delete-event-button').classList.add('hidden');
+        } else {
+            // Preenche o modal para edição normal
+            document.getElementById('modal-date').textContent = `${paddedDay}/${paddedMonth}/${year}`;
+            document.getElementById('event-title-input').value = existingEvent;
+            document.getElementById('modal-title').textContent = existingEvent ? 'Editar Evento/Nota' : 'Adicionar Evento/Nota';
+            document.getElementById('event-title-input').disabled = false;
+            document.querySelector('.modal-content button[onclick="saveEvent()"]').classList.remove('hidden');
+
+            const deleteButton = document.getElementById('delete-event-button');
+            deleteButton.classList.toggle('hidden', !existingEvent);
+        }
+
+        document.getElementById('error-message').classList.add('hidden');
+        document.getElementById('event-modal').classList.remove('hidden');
+        document.getElementById('event-title-input').focus();
+    }
+
+    /**
+     * Fecha o modal de edição de evento. (Mantido da versão anterior)
+     */
+    function closeModal(event = null) {
+        if (event && event.target.id !== 'event-modal') {
+            return;
+        }
+
+        document.getElementById('event-modal').classList.add('hidden');
+        document.getElementById('error-message').classList.add('hidden');
+        selectedDateKey = null;
+        document.querySelector('.modal-content button[onclick="saveEvent()"]').classList.remove('hidden');
+        document.getElementById('event-title-input').disabled = false;
+    }
+
+    /**
+     * Salva o evento usando a API simulada. (Mantido da versão anterior)
+     */
+    async function saveEvent() {
+        const titleInput = document.getElementById('event-title-input');
+        const title = titleInput.value.trim();
+        const errorMessage = document.getElementById('error-message');
+
+        if (!title) {
+            errorMessage.textContent = 'O título não pode estar vazio. Use o botão "Excluir" para remover um evento existente.';
+            errorMessage.classList.remove('hidden');
+            return;
+        }
+        
+        const paddedMonth = selectedDateKey.substring(5, 7);
+        const paddedDay = selectedDateKey.substring(8, 10);
+        if (getFixedHolidayTitle(paddedMonth, paddedDay)) {
+             errorMessage.textContent = 'Não é possível editar ou excluir um feriado fixo.';
+             errorMessage.classList.remove('hidden');
+             return;
+        }
+
+        errorMessage.classList.add('hidden');
+        await API.saveEvent(selectedDateKey, title);
+        
+        closeModal();
+        renderCalendar();
+    }
+
+    /**
+     * Exclui o evento. (Mantido da versão anterior)
+     */
+    async function deleteEvent() {
+        await API.saveEvent(selectedDateKey, '');
+        closeModal();
+        renderCalendar();
+    }
+
+    // =================================================================
+    // FUNÇÕES DE RENDERIZAÇÃO
+    // =================================================================
+
+    /**
+     * Cria e retorna o elemento HTML completo para a visualização de um único mês.
+     * Esta função é reutilizada por renderAnnual, renderQuarterly e renderHalfYearly.
+     * @param {number} year - O ano a ser renderizado.
+     * @param {number} month - O mês (0-11) a ser renderizado.
+     * @returns {HTMLElement} O contêiner de mês completo.
+     */
+    function createMonthContainer(year, month) {
+        const today = new Date();
+        const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+
+        const monthContainer = document.createElement('div');
+        monthContainer.className = 'month-container';
+
+        // Título do Mês
+        const monthTitle = document.createElement('h4');
+        monthTitle.className = 'text-lg font-bold text-gray-800 mb-3 text-center border-b pb-2';
+        monthTitle.textContent = monthNames[month];
+        monthContainer.appendChild(monthTitle);
+
+        // Dias da Semana (Headers)
+        const dayHeaders = document.createElement('div');
+        dayHeaders.className = 'grid grid-cols-7 text-center text-xs font-semibold text-indigo-600 mb-1';
+        dayNamesAbbr.forEach(dayName => {
+            const dayEl = document.createElement('div');
+            dayEl.textContent = dayName;
+            dayHeaders.appendChild(dayEl);
+        });
+        monthContainer.appendChild(dayHeaders);
+
+        // Grade de Dias do Mês
+        const monthGrid = document.createElement('div');
+        monthGrid.className = 'grid grid-cols-7 gap-1';
+
+        const firstDayOfMonth = new Date(year, month, 1);
+        const startingDayOfWeek = firstDayOfMonth.getDay();
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+        // Renderizar placeholders
+        for (let i = 0; i < startingDayOfWeek; i++) {
+            const placeholder = document.createElement('div');
+            placeholder.className = 'calendar-day day-placeholder';
+            monthGrid.appendChild(placeholder);
+        }
+
+        // Renderizar os dias do mês
+        for (let day = 1; day <= daysInMonth; day++) {
+            const date = new Date(year, month, day); 
+            const dayOfWeek = date.getDay(); 
+            const isWeekend = dayOfWeek === 0 || dayOfWeek === 6; 
+
+            const paddedMonth = String(month + 1).padStart(2, '0');
+            const paddedDay = String(day).padStart(2, '0');
+            const dateKey = `${year}-${paddedMonth}-${paddedDay}`;
+            let eventTitle = eventsData[dateKey];
+            
+            const fixedHolidayTitle = getFixedHolidayTitle(paddedMonth, paddedDay); 
+
+            if (fixedHolidayTitle) {
+                eventTitle = fixedHolidayTitle; 
+            }
+
+            const hasEvent = !!eventTitle;
+            const isToday = dateKey === todayKey;
+            
+            const eventClasses = getEventClasses(eventTitle); 
+
+            const dayEl = document.createElement('div');
+            let dayClasses = `calendar-day rounded-lg relative text-center text-sm`;
+
+            if (isToday) {
+                dayClasses += ' bg-indigo-200 border border-indigo-500';
+            } else if (isWeekend || fixedHolidayTitle) { 
+                dayClasses += ' weekend-day'; 
+            } else {
+                dayClasses += ' bg-white border border-transparent hover:bg-indigo-50'; 
+            }
+            
+            dayEl.className = dayClasses;
+            dayEl.onclick = () => openModal(day, month, year);
+
+            // Número do dia
+            const dayNumber = document.createElement('span');
+            
+            let textColorClass = 'text-gray-900';
+            if (isToday) {
+                textColorClass = 'text-indigo-800'; 
+            } else if (dayEl.classList.contains('weekend-day')) {
+                textColorClass = 'text-[#9d174d]'; 
+            }
+
+            dayNumber.className = `font-semibold ${textColorClass}`;
+            dayNumber.textContent = day;
+            dayEl.appendChild(dayNumber);
+
+            // Indicador de Evento (ponto)
+            if (hasEvent) {
+                const dotClass = fixedHolidayTitle ? 'bg-pink-700' : eventClasses.dot; 
+                const dot = document.createElement('div');
+                dot.className = `event-dot ${dotClass} rounded-full absolute bottom-1`;
+                dayEl.appendChild(dot);
+                dayEl.title = eventTitle;
+            }
+
+            monthGrid.appendChild(dayEl);
+        }
+
+        monthContainer.appendChild(monthGrid);
+        return monthContainer;
+    }
+
+    /**
+     * Renderiza a visualização bimestral (2 meses). - ADICIONADO
+     */
+    function renderBimonthly() {
+        const year = currentDate.getFullYear();
+        // Garante que a renderização comece no 1º, 3º, 5º, etc. mês (0, 2, 4, 6, 8, 10)
+        const startMonth = Math.floor(currentDate.getMonth() / 2) * 2; 
+        const bimonthlyGrid = document.getElementById('calendar-grid-bimonthly');
+        bimonthlyGrid.innerHTML = '';
+
+        for (let i = 0; i < 2; i++) {
+            bimonthlyGrid.appendChild(createMonthContainer(year, startMonth + i));
+        }
+    }
+
+    /**
+     * Renderiza a visualização trimestral (3 meses).
+     */
+    function renderQuarterly() {
+        const year = currentDate.getFullYear();
+        // Garante que a renderização comece no 1º, 4º, 7º ou 10º mês (0, 3, 6, 9)
+        const startMonth = Math.floor(currentDate.getMonth() / 3) * 3; 
+        const quarterlyGrid = document.getElementById('calendar-grid-quarterly');
+        quarterlyGrid.innerHTML = '';
+
+        for (let i = 0; i < 3; i++) {
+            quarterlyGrid.appendChild(createMonthContainer(year, startMonth + i));
+        }
+    }
+
+    /**
+     * Renderiza a visualização semestral (6 meses).
+     */
+    function renderHalfYearly() {
+        const year = currentDate.getFullYear();
+        // Garante que a renderização comece no 1º ou 7º mês (0 ou 6)
+        const startMonth = Math.floor(currentDate.getMonth() / 6) * 6; 
+        const halfYearlyGrid = document.getElementById('calendar-grid-half-yearly');
+        halfYearlyGrid.innerHTML = '';
+
+        for (let i = 0; i < 6; i++) {
+            halfYearlyGrid.appendChild(createMonthContainer(year, startMonth + i));
+        }
+    }
+
+    /**
+     * Renderiza a visualização anual (12 meses).
+     */
+    function renderAnnual() {
+        const year = currentDate.getFullYear();
+        const annualGrid = document.getElementById('calendar-grid-annual');
+        annualGrid.innerHTML = ''; 
+
+        for (let month = 0; month < 12; month++) {
+            annualGrid.appendChild(createMonthContainer(year, month));
+        }
+    }
+
+    /**
+     * Renderiza a visualização mensal. (Mantido e adaptado da versão anterior)
+     */
+    function renderMonthly() {
+        const year = currentDate.getFullYear();
+        const month = currentDate.getMonth();
+        const monthlyGrid = document.getElementById('calendar-grid-monthly');
+        monthlyGrid.innerHTML = '';
+
+        const today = new Date();
+        const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+        
+        const firstDayOfMonth = new Date(year, month, 1);
+        const startingDayOfWeek = firstDayOfMonth.getDay();
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+        // Renderizar placeholders
+        for (let i = 0; i < startingDayOfWeek; i++) {
+            const placeholder = document.createElement('div');
+            placeholder.className = 'monthly-grid-day day-placeholder bg-gray-100';
+            monthlyGrid.appendChild(placeholder);
+        }
+
+        // Renderizar os dias do mês
+        for (let day = 1; day <= daysInMonth; day++) {
+            const date = new Date(year, month, day); 
+            const dayOfWeek = date.getDay(); 
+            const isWeekend = dayOfWeek === 0 || dayOfWeek === 6; 
+
+            const paddedMonth = String(month + 1).padStart(2, '0');
+            const paddedDay = String(day).padStart(2, '0');
+            const dateKey = `${year}-${paddedMonth}-${paddedDay}`;
+            let eventTitle = eventsData[dateKey]; 
+            const isToday = dateKey === todayKey;
+
+            const fixedHolidayTitle = getFixedHolidayTitle(paddedMonth, paddedDay); 
+
+            if (fixedHolidayTitle) {
+                eventTitle = fixedHolidayTitle; 
+            }
+            
+            const hasEvent = !!eventTitle;
+
+            const eventClasses = getEventClasses(eventTitle);
+
+            const dayEl = document.createElement('div');
+            let dayClasses = `monthly-grid-day relative flex flex-col justify-start`;
+
+            if (isToday) {
+                dayClasses += ' bg-indigo-100 border-indigo-500';
+            } else if (isWeekend || fixedHolidayTitle) { 
+                dayClasses += ' weekend-day hover:bg-pink-200';
+            } else {
+                dayClasses += ' bg-white';
+            }
+
+            dayEl.className = dayClasses;
+            dayEl.onclick = () => openModal(day, month, year);
+
+            // Número do dia
+            const dayNumber = document.createElement('div');
+            
+            let textColorClass = 'text-gray-900';
+            if (isToday) {
+                textColorClass = 'text-indigo-800'; 
+            } else if (dayEl.classList.contains('weekend-day')) {
+                textColorClass = 'text-[#9d174d]'; 
+            }
+            
+            dayNumber.className = `text-lg font-bold mb-1 ${textColorClass}`;
+            dayNumber.textContent = day;
+            dayEl.appendChild(dayNumber);
+
+            // Evento
+            if (hasEvent) {
+                const eventPill = document.createElement('div');
+                let pillClasses = `block text-xs font-medium p-1 mt-1 rounded-lg break-words`;
+
+                if (fixedHolidayTitle) {
+                    pillClasses += ' text-pink-700 bg-pink-100/70 border border-pink-300';
+                } else {
+                    pillClasses += ` ${eventClasses.text} ${eventClasses.bg}`;
+                    if (eventClasses.style.includes('italic')) {
+                         pillClasses += ' italic';
+                    }
+                }
+
+                eventPill.className = pillClasses;
+                
+                const wrappedTitle = wrapText(eventTitle, 15);
+
+                const dotClass = fixedHolidayTitle ? 'bg-pink-700' : eventClasses.dot; 
+                eventPill.innerHTML = `<span class="event-dot ${dotClass} rounded-full"></span>${wrappedTitle}`;
+                
+                dayEl.appendChild(eventPill);
+            }
+
+            monthlyGrid.appendChild(dayEl);
+        }
+    }
+
+
+    /**
+     * Função principal para renderizar o calendário na interface.
+     */
+    async function renderCalendar() {
+        // 1. Garregar todos os eventos (simulado)
+        await API.fetchEvents();
+
+        // 2. Controlar visibilidade dos contêineres
+        document.getElementById('calendar-grid-annual').classList.toggle('hidden', currentView !== 'annual');
+        document.getElementById('calendar-grid-bimonthly').classList.toggle('hidden', currentView !== 'bimonthly'); // ADICIONADO
+        document.getElementById('calendar-grid-quarterly').classList.toggle('hidden', currentView !== 'quarterly');
+        document.getElementById('calendar-grid-half-yearly').classList.toggle('hidden', currentView !== 'half-yearly');
+        document.getElementById('monthly-view-container').classList.toggle('hidden', currentView !== 'monthly');
+
+        // 3. Atualizar controles do cabeçalho
+        updateHeaderControls();
+
+        // 4. Renderizar a visualização correta
+        if (currentView === 'annual') {
+            renderAnnual();
+        } else if (currentView === 'bimonthly') { // ADICIONADO
+            renderBimonthly();
+        } else if (currentView === 'quarterly') {
+            renderQuarterly();
+        } else if (currentView === 'half-yearly') {
+            renderHalfYearly();
+        } else {
+            renderMonthly();
+        }
+    }
+
+    // Inicialização ao carregar a página
+    window.onload = function() {
+        renderCalendar();
+    };
+</script>
+
+</body>
+</html>
